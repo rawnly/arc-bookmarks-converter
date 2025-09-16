@@ -1,0 +1,21 @@
+{
+  "name": "hono",
+  "type": "module",
+  "scripts": {
+    "dev": "bun run --hot ./src/index.ts",
+    "start": "bun run ./src/index.ts"
+  },
+  "dependencies": {
+    "@effect/platform-bun": "^0.79.0",
+    "@effect/platform-node": "^0.96.1",
+    "@workspace/common": "workspace:^",
+    "effect": "^3.17.13",
+    "hono": "^4.9.6"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.2.21",
+    "@types/node": "^20.11.17",
+    "tsx": "^4.7.1",
+    "typescript": "^5.8.3"
+  }
+}

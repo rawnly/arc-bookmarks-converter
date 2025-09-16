@@ -1,113 +1,53 @@
-import { z } from 'zod'
-import { fromURL } from 'cheerio'
+import { Effect, Schema, pipe } from "effect";
+import { fromURL } from "cheerio";
+import { NextDataSchema, PageDataSchema } from "./schema";
+import { TreeNode, buildTree } from "./tree";
 
-const NextData = z.object({
-  props: z.object({
-    pageProps: z.object({
-      data: z.object({
-        space: z.object({
-          id: z.string(),
-          title: z.string(),
-          customInfo: z.object({
-            emoji_v2: z.string().optional(),
-            emoji: z.string().optional()
-          })
-        }),
-        items: z.array(z.object({
-          id: z.string(),
-          parentID: z.string().nullish(),
-          title: z.string().nullish(),
-          data: z.object({
-            tab: z.object({
-              savedTitle: z.string().optional(),
-              savedURL: z.string()
-            }).nullish()
-          }).nullish()
-        }))
-      })
-    })
-  })
-})
+const parseRawData = Effect.fn("parseRawData")(function* (url: string) {
+  const $ = yield* Effect.tryPromise({
+    try: () => fromURL(url),
+    catch: () => Effect.dieMessage("failed to fetch url"),
+  });
 
-type NextData = z.infer<typeof NextData>
+  const jsonString = yield* Effect.try(() =>
+    JSON.parse($("#__NEXT_DATA__").text()),
+  );
 
-interface TreeNode {
-  id: string
-  title: string
-  url?: string
-  children: TreeNode[]
-}
+  const schema = NextDataSchema(PageDataSchema);
 
-async function parseRawData(url: string) {
-  const $ = await fromURL(url)
-  const jsonString = JSON.parse($('#__NEXT_DATA__').text())
-  return NextData.parse(jsonString)
-}
+  const {
+    props: {
+      pageProps: { data },
+    },
+  } = yield* pipe(jsonString, Schema.decodeUnknown(schema));
 
-export function buildTree(items: NextData['props']['pageProps']['data']['items'], spaceTitle: string) {
-  const nodes = new Map<string, TreeNode>()
+  return data;
+});
 
-  for (const item of items) {
-    const { id, parentID } = item
-    const url = item.data?.tab?.savedURL
-    const title = item.title ?? item.data?.tab?.savedTitle
+export const getTreeFromURL = Effect.fn("getTreeFromURL")(function* (
+  url: string,
+) {
+  const { items, space } = yield* parseRawData(url);
 
-    if (!title) continue
-
-    let node = nodes.get(id)
-    if (!node) {
-      node = { id, title, children: [] }
-      nodes.set(id, node)
-    } else {
-      node.title = title
-    }
-
-    if (url) {
-      node.url = url
-    }
-
-    if (parentID) {
-      let parent = nodes.get(parentID)
-      if (!parent) {
-        const parentTitle = items.find(i => i.id === parentID)?.title ?? spaceTitle
-        parent = {
-          id: parentID,
-          title: parentTitle,
-          children: []
-        }
-        nodes.set(parentID, parent)
-      }
-
-      parent.children.push(node)
-    }
-  }
-
-  return nodes
-}
-
-export async function getTreeFromURL(url: string) {
-  const data = await parseRawData(url)
-  const { items, space } = data.props.pageProps.data
-
-  const tree = buildTree(items, space.title)
-  const nodes: TreeNode[] = []
+  const tree = buildTree(items, space.title ?? "arc bookmarks");
+  const nodes: TreeNode[] = [];
 
   for (const [id, node] of tree.entries()) {
-    const item = items.find(i => i.id === id)
-    if (!item) continue
+    const item = items.find((i) => i.id === id);
+    if (!item) continue;
 
-    const isRoot = !item.parentID
+    const isRoot = !item.parentID;
     if (isRoot) {
-      nodes.push(node)
+      nodes.push(node);
     }
   }
 
-  return { nodes, space }
-}
+  return { nodes, space };
+});
 
 export function buildBookmarkHTML(tree: TreeNode[]): string {
   // The wrapper for the current level is an unordered list
-  let htmlOutput = '<DL><p>\n';
+  let htmlOutput = "<DL><p>\n";
 
   for (const node of tree) {
     if (node.url) {
@@ -120,11 +60,11 @@ export function buildBookmarkHTML(tree: TreeNode[]): string {
         // Recursively build child HTML
         htmlOutput += buildBookmarkHTML(node.children);
       }
-      htmlOutput += '</DT>\n';
+      htmlOutput += "</DT>\n";
     }
   }
 
-  htmlOutput += '</DL><p>\n';
+  htmlOutput += "</DL><p>\n";
   return htmlOutput;
 }
 
@@ -139,13 +79,14 @@ const TEMPLATE = `
 </HTML>
 
 
-`
+`;
 
-export async function generateHTML(url: string) {
-  const { nodes, space } = await getTreeFromURL(url)
-  const html = buildBookmarkHTML(nodes)
+export const generateHTML = Effect.fn("generateHTML")(function* (url: string) {
+  const { nodes, space } = yield* getTreeFromURL(url);
+  const html = buildBookmarkHTML(nodes);
 
-  return TEMPLATE.replaceAll('{{title}}', space.title).replace('{{content}}', html)
-}
-
-
+  return TEMPLATE.replaceAll(
+    "{{title}}",
+    space.title ?? "arc bookmarks",
+  ).replace("{{content}}", html);
+});

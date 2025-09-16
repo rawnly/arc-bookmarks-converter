@@ -11,8 +11,10 @@
   "license": "MIT",
   "packageManager": "pnpm@10.4.1",
   "dependencies": {
+    "@effect/platform-node": "^0.96.1",
     "@workspace/common": "workspace:*",
     "arg": "^5.0.2",
+    "effect": "^3.17.13",
     "tsup": "^8.3.6",
     "zod": "^3.24.2"
   },
